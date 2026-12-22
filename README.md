@@ -15,6 +15,10 @@ I built it as my final project during my MERN-stack internship at **Nexen Labz**
 The backend was then rewritten from Express to **FastAPI**, with Redis pub/sub so the
 real-time features work across several server processes.
 
+**Live demo:** [project-management-system-beta-sand.vercel.app](https://project-management-system-beta-sand.vercel.app).
+On the login page, pick **Try as teacher** or **Try as student** to sign in with sample data.
+The demo data resets every 6 hours, so feel free to click around.
+
 ![Teacher dashboard](docs/screenshots/teacher-dashboard.png)
 
 ## The problem
@@ -98,7 +102,7 @@ balancer, a student on worker A still reaches a teacher on worker B.
 
 ## Tests and CI
 
-`server/tests` holds **19 API tests** that run the real FastAPI app against an in-memory MongoDB
+`server/tests` holds **26 API tests** that run the real FastAPI app against an in-memory MongoDB
 (mongomock) and Redis (fakeredis), so no database server is needed. They cover:
 
 - registration, login and the login lockout;
@@ -106,7 +110,8 @@ balancer, a student on worker A still reaches a teacher on worker B.
 - the teacher directory rules and group registration validation;
 - who may review a proposal, and that students cannot see other groups;
 - chat over REST and over a live WebSocket;
-- upload type checks and download access control.
+- upload type checks and download access control;
+- uploads stored in MongoDB (the serverless mode) and the demo data reset rules.
 
 GitHub Actions runs the backend tests, the frontend ESLint check and the production build on every push.
 
@@ -155,9 +160,27 @@ for the full API reference and the Google OAuth setup.
 └── .github/workflows/ci.yml  Tests, lint and build on every push
 ```
 
+## Deployment
+
+The public demo runs on Vercel's free plan with two projects from this repo:
+
+| Project | Folder | Notes |
+| --- | --- | --- |
+| Frontend | `frontend` | Static Vite build. `vercel.json` forwards `/api/*` to the backend, so the login cookie stays on one site. |
+| Backend | `server` | FastAPI as a Python serverless function (`index.py`). Data lives in MongoDB Atlas. |
+
+Serverless functions can't hold WebSockets open or keep files on disk, so the demo turns on
+three switches that a normal server doesn't need:
+
+- `VITE_REALTIME=poll`: chat and notifications refresh every few seconds instead of using a socket.
+- `UPLOAD_STORAGE=mongo`: uploaded files are stored in MongoDB rather than on disk (4 MB limit on Vercel).
+- `DEMO_MODE=true`: fills a database whose name ends in `_demo` with sample data and refreshes it every 6 hours.
+
+Run on an ordinary server (`uvicorn app.main:app`), the app keeps its WebSockets, Redis pub/sub and disk uploads.
+
 ## Roadmap
 
-- Deploy the API on a host with WebSocket support (Render or Railway) and Redis Cloud, so the public demo works end to end.
+- Host the API on a server with WebSocket support and Redis Cloud, so the public demo uses live sockets instead of polling.
 - Move uploads to object storage (S3 / Cloudflare R2) so the API servers stay stateless.
 - Admin screen for managing the teacher directory, instead of the JSON seed file.
 - Email reminders before upload deadlines.
