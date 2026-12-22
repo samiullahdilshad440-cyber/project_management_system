@@ -6,13 +6,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
-from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, field_validator
 
-from ..config import get_settings
 from ..db import clean, db, oid
 from ..realtime import notify
 from ..security import current_user, require_role
+from ..storage import delete_file, file_response, save_upload
 from .projects import get_project_for, participants
 
 router = APIRouter(prefix="/api", tags=["uploads"])
@@ -96,7 +95,7 @@ async def delete_section(section_id: str, user: dict = Depends(require_role("tea
     if not s:
         raise HTTPException(404, "Section not found")
     async for sub in db().submissions.find({"section_id": s["_id"]}):
-        (get_settings().upload_dir / sub["stored_name"]).unlink(missing_ok=True)
+        await delete_file(sub["stored_name"])
     await db().submissions.delete_many({"section_id": s["_id"]})
     await db().sections.delete_one({"_id": s["_id"]})
     return {"ok": True}
@@ -135,20 +134,8 @@ async def submit(section_id: str, file: UploadFile = File(...), user: dict = Dep
     if ext not in s["allowed_types"]:
         raise HTTPException(400, f"Upload one of: {', '.join(s['allowed_types'])}")
 
-    settings = get_settings()
-    settings.upload_dir.mkdir(parents=True, exist_ok=True)
     stored = f"{uuid.uuid4().hex}.{ext}"
-    dest = settings.upload_dir / stored
-    limit = settings.max_upload_mb * 1024 * 1024
-    size = 0
-    with dest.open("wb") as fh:
-        while chunk := await file.read(1024 * 1024):
-            size += len(chunk)
-            if size > limit:
-                fh.close()
-                dest.unlink(missing_ok=True)
-                raise HTTPException(413, f"File is larger than {settings.max_upload_mb} MB")
-            fh.write(chunk)
+    size = await save_upload(file, stored)
 
     now = datetime.now(timezone.utc)
     late = bool(s.get("deadline") and now > s["deadline"])
@@ -167,7 +154,7 @@ async def submit(section_id: str, file: UploadFile = File(...), user: dict = Dep
         {"section_id": s["_id"], "project_id": project["_id"]}, {"$set": doc}, upsert=True
     )
     if old:
-        (settings.upload_dir / old["stored_name"]).unlink(missing_ok=True)
+        await delete_file(old["stored_name"])
     saved = await db().submissions.find_one({"section_id": s["_id"], "project_id": project["_id"]})
 
     await notify([str(s["teacher_id"])], kind="upload",
@@ -193,7 +180,4 @@ async def download(submission_id: str, user: dict = Depends(current_user)):
     project = await db().projects.find_one({"_id": sub["project_id"]})
     if not project or str(user["_id"]) not in participants(project):
         raise HTTPException(404, "File not found")
-    path = get_settings().upload_dir / sub["stored_name"]
-    if not path.exists():
-        raise HTTPException(404, "File is missing on the server")
-    return FileResponse(path, filename=sub["filename"])
+    return await file_response(sub["stored_name"], sub["filename"])

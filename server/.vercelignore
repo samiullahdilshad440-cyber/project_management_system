@@ -1,0 +1,6 @@
+.venv/
+tests/
+uploads/
+.env
+seed/teachers.local.json
+__pycache__/

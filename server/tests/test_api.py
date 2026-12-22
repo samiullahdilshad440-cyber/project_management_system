@@ -215,7 +215,7 @@ def test_students_cannot_create_upload_sections(client, make_student):
 # ---------- public demo mode and cross-origin WebSocket ticket ----------
 
 def test_demo_mode_is_off_by_default(client):
-    assert client.get("/api/demo").json() == {"enabled": False, "accounts": []}
+    assert client.get("/api/demo").json()["enabled"] is False
 
 
 def test_demo_mode_refuses_a_database_not_named_demo(monkeypatch):
@@ -260,3 +260,42 @@ def test_ws_ticket_opens_a_websocket_without_the_cookie(client, make_student):
     ticket = client.get("/api/auth/ws-ticket", headers=headers).json()["token"]
     with client.websocket_connect(f"/api/ws?token={ticket}") as ws:
         assert ws.receive_json()["type"] == "ready"
+
+
+# ---------- serverless mode: files in MongoDB, demo reset rules ----------
+
+def test_uploads_stored_in_mongodb(mongo_files_client, tmp_path):
+    client = mongo_files_client
+    res = client.post("/api/auth/register", json={"name": "Ali Raza", "email": "ali@students.example.com", "password": "secret123"})
+    student = bearer(res.json()["id"])
+    client.cookies.clear()
+    teachers = client.get("/api/teachers", params={"department": "Computer Science"}, headers=student).json()
+    created, sup, _ = register_project(client, student, teachers)
+    sid = client.post("/api/sections", json={"title": "Proposal", "allowed_types": ["pdf"]}, headers=bearer(sup)).json()["id"]
+    sub = client.post(f"/api/sections/{sid}/submit", headers=student,
+                      files={"file": ("p.pdf", b"%PDF-1.4 mongo", "application/pdf")}).json()
+    assert not (tmp_path / "uploads").exists()  # nothing written to disk
+    got = client.get(f"/api/submissions/{sub['id']}/download", headers=bearer(sup))
+    assert got.content == b"%PDF-1.4 mongo"
+    assert 'filename="p.pdf"' in got.headers["content-disposition"]
+
+
+def test_demo_reset_keeps_demo_account_ids_and_removes_visitor_data(demo_client):
+    from app import demo
+    from app.db import db
+
+    acc = next(a for a in demo_client.get("/api/demo").json()["accounts"] if a["role"] == "student")
+    before = demo_client.post("/api/auth/login", json={"email": acc["email"], "password": acc["password"]}).json()["id"]
+    demo_client.cookies.clear()
+    demo_client.post("/api/auth/register", json={"name": "Visitor", "email": "visitor@example.com", "password": "secret123"})
+    demo_client.cookies.clear()
+
+    portal = demo_client.portal  # run on the app's own event loop
+    portal.call(demo.ensure_demo_data)  # data is fresh: nothing happens
+    assert portal.call(lambda: db().users.find_one({"email": "visitor@example.com"})) is not None
+
+    portal.call(demo.ensure_demo_data, True)  # forced reset
+    assert portal.call(lambda: db().users.find_one({"email": "visitor@example.com"})) is None
+    after = demo_client.post("/api/auth/login", json={"email": acc["email"], "password": acc["password"]}).json()["id"]
+    assert after == before
+    assert len(portal.call(lambda: db().projects.find({}).to_list())) == 4

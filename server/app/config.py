@@ -1,4 +1,4 @@
-import secrets
+import hashlib
 from functools import lru_cache
 from pathlib import Path
 
@@ -27,11 +27,13 @@ class Settings(BaseSettings):
     production: bool = False
 
     upload_dir: Path = BASE_DIR / "uploads"
+    upload_storage: str = "disk"  # "disk" or "mongo" (serverless hosts, see app/storage.py)
     max_upload_mb: int = 20
 
-    # Public demo: reset a sample dataset on every start and offer one-click demo logins.
-    # Only allowed on a database whose name ends in "_demo", so real data is never wiped.
+    # Public demo: keep a sample dataset (refreshed every DEMO_RESET_HOURS) and offer
+    # one-click demo logins. Only allowed on a database whose name ends in "_demo".
     demo_mode: bool = False
+    demo_reset_hours: float = 6
 
     # Failed password logins allowed per email before a cool-down (tracked in Redis).
     login_max_attempts: int = 5
@@ -39,15 +41,17 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _safe_secret(self):
-        # The public demo resets its data on every start anyway, so when no secret is
-        # configured it signs sessions with a fresh random key (logins end on restart).
+        # Demo without a configured secret: derive one from the (secret) database URI, so
+        # every server instance, including serverless ones, signs tokens with the same key.
         if self.demo_mode and self.jwt_secret == "change-me":
-            self.jwt_secret = secrets.token_urlsafe(48)
+            self.jwt_secret = hashlib.sha256(f"fyp-portal-jwt:{self.mongo_uri}".encode()).hexdigest()
         # Tokens signed with a guessable secret can be forged, so never run like that in production.
         if self.production and (self.jwt_secret == "change-me" or len(self.jwt_secret) < 32):
             raise ValueError("Set JWT_SECRET to a random string of at least 32 characters in production")
         if self.demo_mode and not self.mongo_db.endswith("_demo"):
             raise ValueError("DEMO_MODE wipes the database, so MONGO_DB must end in '_demo'")
+        if self.upload_storage not in ("disk", "mongo"):
+            raise ValueError("UPLOAD_STORAGE must be 'disk' or 'mongo'")
         return self
 
 

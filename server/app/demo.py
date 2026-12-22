@@ -1,17 +1,23 @@
 """Sample data for the public demo (DEMO_MODE=true).
 
-On every start the demo database is wiped and refilled, so visitors always see the same
-groups, reviews, chat and uploads, and anything they change is gone after the next restart.
+The demo database is refilled when it is empty or older than DEMO_RESET_HOURS, so visitors
+see the same groups, reviews, chat and uploads, and their changes disappear at the next
+reset. Teachers and the demo students keep their ids across resets, so a visitor who is
+signed in stays signed in. A marker document makes sure only one server instance resets
+at a time, which matters on serverless hosts that run many short-lived instances.
 """
 
 import logging
 import uuid
 from datetime import datetime, timedelta, timezone
 
+from pymongo.errors import DuplicateKeyError
+
 from .config import get_settings
 from .db import db
 from .seed import seed_teachers
 from .security import hash_password
+from .storage import save_bytes
 
 log = logging.getLogger("fyp.demo")
 
@@ -77,13 +83,39 @@ def _placeholder_pdf(title: str) -> bytes:
     return out
 
 
+async def _claim_reset() -> bool:
+    """True for exactly one caller when the demo data is missing or stale."""
+    s = get_settings()
+    now = datetime.now(timezone.utc)
+    stale = now - timedelta(hours=s.demo_reset_hours)
+    meta = db().meta
+    try:
+        await meta.insert_one({"_id": "demo", "reset_at": now})
+        return True
+    except DuplicateKeyError:
+        pass
+    res = await meta.update_one({"_id": "demo", "reset_at": {"$lt": stale}}, {"$set": {"reset_at": now}})
+    return res.modified_count == 1
+
+
+async def ensure_demo_data(force: bool = False) -> None:
+    if force:
+        await db().meta.delete_many({"_id": "demo"})
+    if await _claim_reset():
+        await reset_demo_data()
+
+
 async def reset_demo_data() -> None:
     s = get_settings()
     if not s.mongo_db.endswith("_demo"):  # second guard on top of the config check
         raise RuntimeError("Refusing to reset a database whose name does not end in '_demo'")
     d = db()
-    for name in ("users", "projects", "messages", "sections", "submissions", "notifications"):
+    async for f in d.submissions.find({}, {"stored_name": 1}):
+        await d.files.delete_one({"_id": f["stored_name"]})
+    for name in ("projects", "messages", "sections", "submissions", "notifications"):
         await d[name].delete_many({})
+    # Keep teachers and demo students (stable ids); drop accounts visitors created.
+    await d.users.delete_many({"role": "student", "email": {"$nin": sorted(DEMO_EMAILS)}})
     await seed_teachers()
 
     now = datetime.now(timezone.utc)
@@ -94,10 +126,13 @@ async def reset_demo_data() -> None:
 
     projects = {}
     for i, (name, email, reg, members, title, desc, status, feedback) in enumerate(GROUPS):
-        student_id = (await d.users.insert_one({
-            "name": name, "email": email, "password_hash": pw, "role": "student",
-            "created_at": now - timedelta(days=20),
-        })).inserted_id
+        await d.users.update_one(
+            {"email": email},
+            {"$set": {"name": name, "password_hash": pw, "role": "student"},
+             "$setOnInsert": {"email": email, "created_at": now - timedelta(days=20)}},
+            upsert=True,
+        )
+        student_id = (await d.users.find_one({"email": email}))["_id"]
         created = now - timedelta(days=14 - i)
         doc = {
             "student_id": student_id,
@@ -126,7 +161,6 @@ async def reset_demo_data() -> None:
             "created_at": now - timedelta(hours=3) + timedelta(minutes=7 * n),
         })
 
-    s.upload_dir.mkdir(parents=True, exist_ok=True)
     sections = [
         ("Project Proposal", "Upload the signed proposal document.", now - timedelta(days=2), ["pdf", "docx"]),
         ("Mid-term Report", "Progress report with system design and first results.", now + timedelta(days=12), ["pdf"]),
@@ -147,7 +181,7 @@ async def reset_demo_data() -> None:
     for sec, title, filename, when in uploads:
         stored = f"{uuid.uuid4().hex}.pdf"
         data = _placeholder_pdf(filename)
-        (s.upload_dir / stored).write_bytes(data)
+        await save_bytes(stored, data)
         await d.submissions.insert_one({
             "section_id": section_ids[sec], "project_id": projects[title]["_id"], "filename": filename,
             "stored_name": stored, "size": len(data), "uploaded_by": projects[title]["student_id"],

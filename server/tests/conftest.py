@@ -19,6 +19,11 @@ def demo_client(monkeypatch, tmp_path):
     yield from _client(monkeypatch, tmp_path, {"DEMO_MODE": "true", "MONGO_DB": "fyp_test_demo"})
 
 
+@pytest.fixture
+def mongo_files_client(monkeypatch, tmp_path):
+    yield from _client(monkeypatch, tmp_path, {"UPLOAD_STORAGE": "mongo"})
+
+
 def _client(monkeypatch, tmp_path, extra_env):
     for key, value in {
         "MONGO_URI": "mongodb://test",
@@ -50,6 +55,10 @@ def _client(monkeypatch, tmp_path, extra_env):
         return original_aggregate(self, *args, **kwargs)
 
     monkeypatch.setattr(AsyncMongoMockCollection, "aggregate", aggregate)
+
+    # Each test gets a fresh app start (new in-memory database).
+    monkeypatch.setattr(main, "_started", False)
+    monkeypatch.setattr(main, "_demo_checked_at", 0.0)
 
     with TestClient(main.app) as c:
         yield c

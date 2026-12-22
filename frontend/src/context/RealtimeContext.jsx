@@ -4,6 +4,10 @@ import api, { wsUrl } from '../api';
 import { useAuth } from './AuthContext';
 
 const RealtimeContext = createContext(null);
+
+// On serverless hosts (Vercel) there are no WebSockets, so VITE_REALTIME=poll makes the
+// app check for new notifications and chat messages every few seconds instead.
+const MODE = import.meta.env.VITE_REALTIME === 'poll' ? 'poll' : 'ws';
 // eslint-disable-next-line react-refresh/only-export-components
 export const useRealtime = () => useContext(RealtimeContext);
 
@@ -64,8 +68,44 @@ export function RealtimeProvider({ children }) {
     listeners.current.forEach((fn) => fn(evt));
   }, [dismissToast]);
 
+  // Polling mode: fetch notifications regularly and replay new ones as events.
   useEffect(() => {
-    if (!user) return undefined;
+    if (!user || MODE !== 'poll') return undefined;
+    const seen = new Set();
+    let first = true;
+    let stopped = false;
+    const poll = async () => {
+      try {
+        const { data } = await api.get('/notifications');
+        if (stopped) return;
+        if (first) {
+          data.items.forEach((n) => seen.add(n.id));
+          setNotifications(data.items);
+          setUnread(data.unread);
+          first = false;
+        } else {
+          data.items.filter((n) => !seen.has(n.id)).reverse().forEach((n) => {
+            seen.add(n.id);
+            handleEvent({ type: 'notification', notification: n });
+          });
+        }
+        setConnected(true);
+      } catch {
+        setConnected(false);
+      }
+    };
+    poll();
+    const timer = setInterval(poll, 5000);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+      setNotifications([]);
+      setUnread(0);
+    };
+  }, [user, handleEvent]);
+
+  useEffect(() => {
+    if (!user || MODE !== 'ws') return undefined;
     let closed = false;
     let retry = 0;
     let timer;
@@ -140,7 +180,7 @@ export function RealtimeProvider({ children }) {
 
   return (
     <RealtimeContext.Provider
-      value={{ connected, notifications, unread, toasts, send, subscribe, markRead, markAllRead, openNotification, dismissToast }}
+      value={{ mode: MODE, connected, notifications, unread, toasts, send, subscribe, markRead, markAllRead, openNotification, dismissToast }}
     >
       {children}
     </RealtimeContext.Provider>

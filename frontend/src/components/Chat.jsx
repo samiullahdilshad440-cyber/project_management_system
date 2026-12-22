@@ -6,7 +6,7 @@ import { clock } from '../lib/format';
 
 export default function Chat({ projectId }) {
   const { user } = useAuth();
-  const { send, subscribe, markAllRead, connected } = useRealtime();
+  const { mode, send, subscribe, markAllRead, connected } = useRealtime();
   const [messages, setMessages] = useState([]);
   const [text, setText] = useState('');
   const [typing, setTyping] = useState(null);
@@ -40,6 +40,22 @@ export default function Chat({ projectId }) {
     });
     return () => { off(); clearTimeout(timer); };
   }, [projectId, subscribe]);
+
+  // Polling mode (no WebSockets): pick up new messages every few seconds.
+  useEffect(() => {
+    if (mode !== 'poll') return undefined;
+    const timer = setInterval(async () => {
+      try {
+        const { data } = await api.get(`/projects/${projectId}/messages`);
+        setMessages((m) => {
+          const known = new Set(m.map((x) => x.id));
+          const fresh = data.filter((x) => !known.has(x.id));
+          return fresh.length ? [...m, ...fresh] : m;
+        });
+      } catch { /* try again on the next tick */ }
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [mode, projectId]);
 
   useEffect(() => {
     const el = listRef.current;
@@ -89,7 +105,7 @@ export default function Chat({ projectId }) {
         <span className="display text-2xl">Conversation</span>
         <span className="label flex items-center gap-2">
           <span className={`h-1.5 w-1.5 rounded-full ${connected ? 'bg-lime' : 'bg-neutral-600'}`} />
-          {connected ? 'Live' : 'Offline'}
+          {connected ? (mode === 'poll' ? 'Auto-refresh' : 'Live') : 'Offline'}
         </span>
       </div>
 

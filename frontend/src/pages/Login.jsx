@@ -13,11 +13,15 @@ export default function Login() {
   const [error, setError] = useState(params.get('error') ? 'Google sign-in failed. Please try again.' : '');
   const [busy, setBusy] = useState(false);
   const [demo, setDemo] = useState([]);
+  const [google, setGoogle] = useState(true);
   const root = useRef(null);
 
   // On the public demo the server lists ready-made accounts for one-click sign-in.
   useEffect(() => {
-    api.get('/demo').then(({ data }) => setDemo(data.enabled ? data.accounts : [])).catch(() => {});
+    api.get('/demo').then(({ data }) => {
+      setDemo(data.enabled ? data.accounts : []);
+      setGoogle(data.google !== false);
+    }).catch(() => {});
   }, []);
 
   const tryDemo = async (account) => {
@@ -90,19 +94,23 @@ export default function Login() {
             </div>
           )}
 
-          <button type="button" onClick={loginWithGoogle} className="btn flex w-full items-center justify-center gap-2 py-2.5">
-            <svg viewBox="0 0 24 24" className="h-4 w-4" aria-hidden="true">
-              <path fill="currentColor" d="M21.35 11.1H12v2.9h5.35c-.5 2.4-2.6 3.9-5.35 3.9a6 6 0 1 1 0-12c1.5 0 2.8.5 3.9 1.4l2.1-2.1A9 9 0 1 0 21 12c0-.3 0-.6-.05-.9z" />
-            </svg>
-            Continue with Google
-          </button>
-          <p className="label text-center !normal-case !tracking-normal">
-            Teachers: sign in with the Gmail address the department registered for you.
-          </p>
+          {google && (
+            <>
+            <button type="button" onClick={loginWithGoogle} className="btn flex w-full items-center justify-center gap-2 py-2.5">
+              <svg viewBox="0 0 24 24" className="h-4 w-4" aria-hidden="true">
+                <path fill="currentColor" d="M21.35 11.1H12v2.9h5.35c-.5 2.4-2.6 3.9-5.35 3.9a6 6 0 1 1 0-12c1.5 0 2.8.5 3.9 1.4l2.1-2.1A9 9 0 1 0 21 12c0-.3 0-.6-.05-.9z" />
+              </svg>
+              Continue with Google
+            </button>
+            <p className="label text-center !normal-case !tracking-normal">
+              Teachers: sign in with the Gmail address the department registered for you.
+            </p>
 
-          <div className="flex items-center gap-3">
-            <span className="h-px flex-1 bg-line" /><span className="label">or students with email</span><span className="h-px flex-1 bg-line" />
-          </div>
+            <div className="flex items-center gap-3">
+              <span className="h-px flex-1 bg-line" /><span className="label">or students with email</span><span className="h-px flex-1 bg-line" />
+            </div>
+            </>
+          )}
 
           <form onSubmit={submit} className="space-y-3">
             {mode === 'register' && (

@@ -1,4 +1,6 @@
+import asyncio
 import logging
+import time
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -8,7 +10,7 @@ from fastapi.responses import JSONResponse
 
 from .config import get_settings
 from .db import close_mongo, connect_mongo, db
-from .demo import reset_demo_data
+from .demo import ensure_demo_data
 from .realtime import hub
 from .redis_client import close_redis, connect_redis
 from .routers import auth, demo, notifications, projects, sections, teachers, ws
@@ -17,16 +19,41 @@ from .seed import seed_teachers
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 
 
+_started = False
+_start_lock = asyncio.Lock()
+_demo_checked_at = 0.0
+
+
+async def startup() -> None:
+    """Connect and seed once per process. Runs from the lifespan hook on a normal server,
+    and lazily from the first request on serverless hosts that may skip lifespan events."""
+    global _started
+    if _started:
+        return
+    async with _start_lock:
+        if _started:
+            return
+        await connect_mongo()
+        await connect_redis()
+        if not await db().users.find_one({"role": "teacher"}):
+            n = await seed_teachers()
+            logging.getLogger("fyp").info("Seeded %d teachers from seed/teachers.json", n)
+        hub.start()
+        _started = True
+
+
+async def refresh_demo_if_due() -> None:
+    """In demo mode, check at most every few minutes whether the sample data is due a reset."""
+    global _demo_checked_at
+    if get_settings().demo_mode and time.monotonic() - _demo_checked_at > 300:
+        _demo_checked_at = time.monotonic()
+        await ensure_demo_data()
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    await connect_mongo()
-    await connect_redis()
-    if not await db().users.find_one({"role": "teacher"}):
-        n = await seed_teachers()
-        logging.getLogger("fyp").info("Seeded %d teachers from seed/teachers.json", n)
-    if get_settings().demo_mode:
-        await reset_demo_data()
-    hub.start()
+    await startup()
+    await refresh_demo_if_due()
     yield
     await hub.stop()
     await close_redis()
@@ -42,6 +69,13 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def ensure_started(request: Request, call_next):
+    await startup()
+    await refresh_demo_if_due()
+    return await call_next(request)
 
 
 @app.exception_handler(RequestValidationError)
