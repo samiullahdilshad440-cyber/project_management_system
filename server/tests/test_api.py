@@ -210,3 +210,53 @@ def test_students_cannot_create_upload_sections(client, make_student):
     _, headers = make_student()
     res = client.post("/api/sections", json={"title": "Proposal"}, headers=headers)
     assert res.status_code == 403
+
+
+# ---------- public demo mode and cross-origin WebSocket ticket ----------
+
+def test_demo_mode_is_off_by_default(client):
+    assert client.get("/api/demo").json() == {"enabled": False, "accounts": []}
+
+
+def test_demo_mode_refuses_a_database_not_named_demo(monkeypatch):
+    monkeypatch.setenv("DEMO_MODE", "true")
+    monkeypatch.setenv("MONGO_DB", "fyp_portal")
+    with pytest.raises(ValueError):
+        config.Settings()
+
+
+def test_demo_accounts_log_in_and_see_sample_data(demo_client):
+    info = demo_client.get("/api/demo").json()
+    assert info["enabled"]
+    accounts = {a["role"]: a for a in info["accounts"]}
+
+    teacher = demo_client.post("/api/auth/login", json={k: accounts["teacher"][k] for k in ("email", "password")})
+    assert teacher.status_code == 200 and teacher.json()["role"] == "teacher"
+    groups = demo_client.get("/api/projects").json()
+    assert len(groups) == 4
+    approved = next(g for g in groups if g["status"] == "approved")
+    assert len(demo_client.get(f"/api/projects/{approved['id']}/messages").json()) == 5
+    files = demo_client.get(f"/api/projects/{approved['id']}/sections").json()
+    sub = next(s["submission"] for s in files if s["submission"])
+    pdf = demo_client.get(f"/api/submissions/{sub['id']}/download")
+    assert pdf.content.startswith(b"%PDF")
+
+    demo_client.cookies.clear()
+    student = demo_client.post("/api/auth/login", json={k: accounts["student"][k] for k in ("email", "password")})
+    assert student.json()["role"] == "student"
+    assert demo_client.get("/api/projects/mine").json()["status"] == "approved"
+
+
+def test_demo_accounts_cannot_be_locked_out(demo_client):
+    acc = next(a for a in demo_client.get("/api/demo").json()["accounts"] if a["role"] == "student")
+    for _ in range(config.get_settings().login_max_attempts + 1):
+        demo_client.post("/api/auth/login", json={"email": acc["email"], "password": "wrong-pass"})
+    ok = demo_client.post("/api/auth/login", json={"email": acc["email"], "password": acc["password"]})
+    assert ok.status_code == 200
+
+
+def test_ws_ticket_opens_a_websocket_without_the_cookie(client, make_student):
+    _, headers = make_student()
+    ticket = client.get("/api/auth/ws-ticket", headers=headers).json()["token"]
+    with client.websocket_connect(f"/api/ws?token={ticket}") as ws:
+        assert ws.receive_json()["type"] == "ready"

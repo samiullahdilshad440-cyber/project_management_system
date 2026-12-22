@@ -8,9 +8,10 @@ from fastapi.responses import JSONResponse
 
 from .config import get_settings
 from .db import close_mongo, connect_mongo, db
+from .demo import reset_demo_data
 from .realtime import hub
 from .redis_client import close_redis, connect_redis
-from .routers import auth, notifications, projects, sections, teachers, ws
+from .routers import auth, demo, notifications, projects, sections, teachers, ws
 from .seed import seed_teachers
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
@@ -23,6 +24,8 @@ async def lifespan(_app: FastAPI):
     if not await db().users.find_one({"role": "teacher"}):
         n = await seed_teachers()
         logging.getLogger("fyp").info("Seeded %d teachers from seed/teachers.json", n)
+    if get_settings().demo_mode:
+        await reset_demo_data()
     hub.start()
     yield
     await hub.stop()
@@ -54,5 +57,5 @@ async def health():
     return {"ok": True}
 
 
-for module in (auth, teachers, projects, sections, notifications, ws):
+for module in (auth, demo, teachers, projects, sections, notifications, ws):
     app.include_router(module.router)

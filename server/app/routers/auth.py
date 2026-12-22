@@ -9,6 +9,7 @@ from pydantic import BaseModel, EmailStr, Field
 
 from ..config import get_settings
 from ..db import db
+from ..demo import DEMO_EMAILS
 from ..redis_client import r
 from ..security import (
     clear_auth_cookie,
@@ -16,6 +17,7 @@ from ..security import (
     hash_password,
     public_user,
     set_auth_cookie,
+    sign_ws_ticket,
     verify_password,
 )
 
@@ -63,18 +65,20 @@ async def login(body: LoginIn, resp: Response):
     email = body.email.lower()
     # Brute-force protection: count failed attempts per email in Redis with an expiry.
     fail_key = f"login_fail:{email}"
-    if int(await r().get(fail_key) or 0) >= s.login_max_attempts:
+    if s.demo_mode and email in DEMO_EMAILS:
+        fail_key = None
+    if fail_key and int(await r().get(fail_key) or 0) >= s.login_max_attempts:
         raise HTTPException(429, f"Too many failed attempts. Try again in {s.login_lockout_minutes} minutes.")
 
     user = await db().users.find_one({"email": email})
     if user and user["role"] == "teacher" and not user.get("password_hash"):
         raise HTTPException(401, "Teachers sign in with their Google account.")
     if not user or not verify_password(body.password, user.get("password_hash")):
-        failures = await r().incr(fail_key)
-        if failures == 1:
+        if fail_key and await r().incr(fail_key) == 1:
             await r().expire(fail_key, s.login_lockout_minutes * 60)
         raise HTTPException(401, "Invalid credentials")
-    await r().delete(fail_key)
+    if fail_key:
+        await r().delete(fail_key)
     set_auth_cookie(resp, str(user["_id"]))
     return public_user(user)
 
@@ -82,6 +86,11 @@ async def login(body: LoginIn, resp: Response):
 @router.get("/me")
 async def me(user: dict = Depends(current_user)):
     return public_user(user)
+
+
+@router.get("/ws-ticket")
+async def ws_ticket(user: dict = Depends(current_user)):
+    return {"token": sign_ws_ticket(str(user["_id"]))}
 
 
 @router.post("/logout")

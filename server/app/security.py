@@ -18,10 +18,16 @@ def verify_password(plain: str, hashed: str | None) -> bool:
     return bool(hashed) and bcrypt.checkpw(plain.encode(), hashed.encode())
 
 
-def sign_token(user_id: str) -> str:
+def sign_token(user_id: str, lifetime: timedelta | None = None) -> str:
     s = get_settings()
-    exp = datetime.now(timezone.utc) + timedelta(days=s.jwt_days)
+    exp = datetime.now(timezone.utc) + (lifetime or timedelta(days=s.jwt_days))
     return jwt.encode({"sub": user_id, "exp": exp}, s.jwt_secret, algorithm="HS256")
+
+
+def sign_ws_ticket(user_id: str) -> str:
+    """A 60-second token for opening a WebSocket on another origin, where the
+    session cookie is not sent (e.g. frontend on Vercel, API on Render)."""
+    return sign_token(user_id, timedelta(seconds=60))
 
 
 def set_auth_cookie(resp: Response, user_id: str) -> None:

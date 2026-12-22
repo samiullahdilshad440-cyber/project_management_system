@@ -28,6 +28,10 @@ class Settings(BaseSettings):
     upload_dir: Path = BASE_DIR / "uploads"
     max_upload_mb: int = 20
 
+    # Public demo: reset a sample dataset on every start and offer one-click demo logins.
+    # Only allowed on a database whose name ends in "_demo", so real data is never wiped.
+    demo_mode: bool = False
+
     # Failed password logins allowed per email before a cool-down (tracked in Redis).
     login_max_attempts: int = 5
     login_lockout_minutes: int = 15
@@ -37,6 +41,8 @@ class Settings(BaseSettings):
         # Tokens signed with a guessable secret can be forged, so never run like that in production.
         if self.production and (self.jwt_secret == "change-me" or len(self.jwt_secret) < 32):
             raise ValueError("Set JWT_SECRET to a random string of at least 32 characters in production")
+        if self.demo_mode and not self.mongo_db.endswith("_demo"):
+            raise ValueError("DEMO_MODE wipes the database, so MONGO_DB must end in '_demo'")
         return self
 
 

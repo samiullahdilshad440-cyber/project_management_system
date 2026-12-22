@@ -11,6 +11,15 @@ from app.security import sign_token
 
 @pytest.fixture
 def client(monkeypatch, tmp_path):
+    yield from _client(monkeypatch, tmp_path, {})
+
+
+@pytest.fixture
+def demo_client(monkeypatch, tmp_path):
+    yield from _client(monkeypatch, tmp_path, {"DEMO_MODE": "true", "MONGO_DB": "fyp_test_demo"})
+
+
+def _client(monkeypatch, tmp_path, extra_env):
     for key, value in {
         "MONGO_URI": "mongodb://test",
         "MONGO_DB": "fyp_test",
@@ -20,6 +29,8 @@ def client(monkeypatch, tmp_path):
         "PRODUCTION": "false",
         "UPLOAD_DIR": str(tmp_path / "uploads"),
         "GOOGLE_CLIENT_ID": "",
+        "DEMO_MODE": "false",
+        **extra_env,
     }.items():
         monkeypatch.setenv(key, value)
     config.get_settings.cache_clear()

@@ -76,8 +76,21 @@ export function RealtimeProvider({ children }) {
       setUnread(data.unread);
     }).catch(() => {});
 
-    const connect = () => {
-      const ws = new WebSocket(wsUrl());
+    const retryLater = () => {
+      retry += 1;
+      timer = setTimeout(connect, Math.min(1000 * 2 ** retry, 15000));
+    };
+
+    const connect = async () => {
+      let url;
+      try {
+        url = await wsUrl();
+      } catch {
+        if (!closed) retryLater();
+        return;
+      }
+      if (closed) return;
+      const ws = new WebSocket(url);
       wsRef.current = ws;
       ws.onopen = () => {
         retry = 0;
@@ -91,8 +104,7 @@ export function RealtimeProvider({ children }) {
         setConnected(false);
         clearInterval(ping);
         if (closed || e.code === 4401) return;
-        retry += 1;
-        timer = setTimeout(connect, Math.min(1000 * 2 ** retry, 15000));
+        retryLater();
       };
     };
     connect();

@@ -1,6 +1,6 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { errMsg } from '../api';
+import api, { errMsg } from '../api';
 import { useAuth } from '../context/AuthContext';
 import Line from '../components/Line';
 import { gsap, useGSAP, useHeadingReveal } from '../lib/gsap';
@@ -12,7 +12,25 @@ export default function Login() {
   const [form, setForm] = useState({ name: '', email: '', password: '' });
   const [error, setError] = useState(params.get('error') ? 'Google sign-in failed. Please try again.' : '');
   const [busy, setBusy] = useState(false);
+  const [demo, setDemo] = useState([]);
   const root = useRef(null);
+
+  // On the public demo the server lists ready-made accounts for one-click sign-in.
+  useEffect(() => {
+    api.get('/demo').then(({ data }) => setDemo(data.enabled ? data.accounts : [])).catch(() => {});
+  }, []);
+
+  const tryDemo = async (account) => {
+    setError('');
+    setBusy(true);
+    try {
+      await login(account.email, account.password);
+    } catch (err) {
+      setError(errMsg(err, 'The demo server is waking up. Please try again in a few seconds.'));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   useHeadingReveal(root);
 
@@ -56,6 +74,21 @@ export default function Login() {
       <section className="flex items-center justify-center border-line p-8 lg:border-l">
         <div data-fade className="w-full max-w-sm space-y-4">
           <h2 className="display text-5xl">{mode === 'login' ? 'Sign in' : 'Create account'}</h2>
+
+          {demo.length > 0 && (
+            <div className="space-y-3 rounded-2xl border border-lime/40 p-4">
+              <p className="label text-lime">Live demo: try it with sample data</p>
+              <div className="grid grid-cols-2 gap-2">
+                {demo.map((a) => (
+                  <button key={a.role} type="button" disabled={busy} onClick={() => tryDemo(a)}
+                    className="btn-ghost py-2 text-xs">
+                    Try as {a.role}
+                  </button>
+                ))}
+              </div>
+              <p className="text-xs text-neutral-500">Demo data resets whenever the server restarts.</p>
+            </div>
+          )}
 
           <button type="button" onClick={loginWithGoogle} className="btn flex w-full items-center justify-center gap-2 py-2.5">
             <svg viewBox="0 0 24 24" className="h-4 w-4" aria-hidden="true">
