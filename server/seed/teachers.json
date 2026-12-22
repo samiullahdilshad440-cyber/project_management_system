@@ -1,0 +1,164 @@
+[
+  {
+    "name": "Dr. Ayesha Malik",
+    "email": "ayesha.malik.cs@example.com",
+    "department": "Computer Science",
+    "designation": "Professor",
+    "can_supervise": true,
+    "can_co_supervise": true,
+    "max_groups": 5
+  },
+  {
+    "name": "Dr. Imran Qureshi",
+    "email": "imran.qureshi.cs@example.com",
+    "department": "Computer Science",
+    "designation": "Associate Professor",
+    "can_supervise": true,
+    "can_co_supervise": true,
+    "max_groups": 5
+  },
+  {
+    "name": "Ms. Sana Javed",
+    "email": "sana.javed.cs@example.com",
+    "department": "Computer Science",
+    "designation": "Lecturer",
+    "can_supervise": false,
+    "can_co_supervise": true,
+    "max_groups": 4
+  },
+  {
+    "name": "Dr. Hamza Rauf",
+    "email": "hamza.rauf.ai@example.com",
+    "department": "Artificial Intelligence",
+    "designation": "Associate Professor",
+    "can_supervise": true,
+    "can_co_supervise": true,
+    "max_groups": 5
+  },
+  {
+    "name": "Dr. Nida Farooq",
+    "email": "nida.farooq.ai@example.com",
+    "department": "Artificial Intelligence",
+    "designation": "Assistant Professor",
+    "can_supervise": true,
+    "can_co_supervise": true,
+    "max_groups": 5
+  },
+  {
+    "name": "Mr. Bilal Ahmed",
+    "email": "bilal.ahmed.ai@example.com",
+    "department": "Artificial Intelligence",
+    "designation": "Lecturer",
+    "can_supervise": false,
+    "can_co_supervise": true,
+    "max_groups": 4
+  },
+  {
+    "name": "Dr. Usman Tariq",
+    "email": "usman.tariq.se@example.com",
+    "department": "Software Engineering",
+    "designation": "Professor",
+    "can_supervise": true,
+    "can_co_supervise": true,
+    "max_groups": 5
+  },
+  {
+    "name": "Dr. Mahnoor Ali",
+    "email": "mahnoor.ali.se@example.com",
+    "department": "Software Engineering",
+    "designation": "Assistant Professor",
+    "can_supervise": true,
+    "can_co_supervise": true,
+    "max_groups": 5
+  },
+  {
+    "name": "Mr. Faisal Iqbal",
+    "email": "faisal.iqbal.se@example.com",
+    "department": "Software Engineering",
+    "designation": "Lecturer",
+    "can_supervise": false,
+    "can_co_supervise": true,
+    "max_groups": 4
+  },
+  {
+    "name": "Dr. Kamran Shah",
+    "email": "kamran.shah.civil@example.com",
+    "department": "Civil Engineering",
+    "designation": "Professor",
+    "can_supervise": true,
+    "can_co_supervise": true,
+    "max_groups": 5
+  },
+  {
+    "name": "Engr. Rabia Noor",
+    "email": "rabia.noor.civil@example.com",
+    "department": "Civil Engineering",
+    "designation": "Assistant Professor",
+    "can_supervise": true,
+    "can_co_supervise": true,
+    "max_groups": 5
+  },
+  {
+    "name": "Engr. Adeel Raza",
+    "email": "adeel.raza.civil@example.com",
+    "department": "Civil Engineering",
+    "designation": "Lecturer",
+    "can_supervise": false,
+    "can_co_supervise": true,
+    "max_groups": 4
+  },
+  {
+    "name": "Dr. Zeeshan Haider",
+    "email": "zeeshan.haider.mech@example.com",
+    "department": "Mechanical Engineering",
+    "designation": "Professor",
+    "can_supervise": true,
+    "can_co_supervise": true,
+    "max_groups": 5
+  },
+  {
+    "name": "Engr. Hina Aslam",
+    "email": "hina.aslam.mech@example.com",
+    "department": "Mechanical Engineering",
+    "designation": "Assistant Professor",
+    "can_supervise": true,
+    "can_co_supervise": true,
+    "max_groups": 5
+  },
+  {
+    "name": "Engr. Owais Khan",
+    "email": "owais.khan.mech@example.com",
+    "department": "Mechanical Engineering",
+    "designation": "Lecturer",
+    "can_supervise": false,
+    "can_co_supervise": true,
+    "max_groups": 4
+  },
+  {
+    "name": "Dr. Saad Hussain",
+    "email": "saad.hussain.ml@example.com",
+    "department": "Machine Learning",
+    "designation": "Associate Professor",
+    "can_supervise": true,
+    "can_co_supervise": true,
+    "max_groups": 5
+  },
+  {
+    "name": "Dr. Fatima Zahid",
+    "email": "fatima.zahid.ml@example.com",
+    "department": "Machine Learning",
+    "designation": "Assistant Professor",
+    "can_supervise": true,
+    "can_co_supervise": true,
+    "max_groups": 5
+  },
+  {
+    "name": "Ms. Areeba Nadeem",
+    "email": "areeba.nadeem.ml@example.com",
+    "department": "Machine Learning",
+    "designation": "Lecturer",
+    "can_supervise": false,
+    "can_co_supervise": true,
+    "max_groups": 4
+  }
+]

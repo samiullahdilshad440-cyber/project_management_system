@@ -23,3 +23,14 @@ body {
   .btn-ghost { @apply rounded-full border border-line px-4 py-1.5 text-xs uppercase tracking-wide text-neutral-300 transition hover:border-lime hover:text-lime cursor-pointer; }
   .card    { @apply rounded-2xl border border-line bg-panel p-5 transition hover:border-lime/60; }
 }
+@layer components {
+  .tab     { @apply rounded-full px-4 py-1.5 text-xs font-bold uppercase tracking-wide text-neutral-400 transition hover:text-white cursor-pointer; }
+  .tab-on  { @apply bg-lime text-black hover:text-black; }
+  .chip    { @apply inline-flex items-center gap-1.5 rounded-full border border-line px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.15em]; }
+}
+
+/* Deadline picker: hide wheel scrollbars and slide the sheet in */
+.wheel { scrollbar-width: none; overscroll-behavior: contain; }
+.wheel::-webkit-scrollbar { display: none; }
+@keyframes picker-in { from { opacity: 0; transform: translateY(24px) scale(0.98); } to { opacity: 1; transform: none; } }
+.picker-in { animation: picker-in 0.22s ease-out; }
