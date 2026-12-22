@@ -58,7 +58,7 @@ def _client(monkeypatch, tmp_path, extra_env):
 
     # Each test gets a fresh app start (new in-memory database).
     monkeypatch.setattr(main, "_started", False)
-    monkeypatch.setattr(main, "_demo_checked_at", 0.0)
+    monkeypatch.setattr(main, "_demo_checked_at", None)
 
     with TestClient(main.app) as c:
         yield c

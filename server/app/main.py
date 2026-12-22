@@ -21,7 +21,7 @@ logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(messag
 
 _started = False
 _start_lock = asyncio.Lock()
-_demo_checked_at = 0.0
+_demo_checked_at: float | None = None  # None: not checked yet in this process
 
 
 async def startup() -> None:
@@ -45,7 +45,7 @@ async def startup() -> None:
 async def refresh_demo_if_due() -> None:
     """In demo mode, check at most every few minutes whether the sample data is due a reset."""
     global _demo_checked_at
-    if get_settings().demo_mode and time.monotonic() - _demo_checked_at > 300:
+    if get_settings().demo_mode and (_demo_checked_at is None or time.monotonic() - _demo_checked_at > 300):
         _demo_checked_at = time.monotonic()
         await ensure_demo_data()
 
