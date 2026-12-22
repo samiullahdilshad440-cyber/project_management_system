@@ -1,3 +1,4 @@
+import secrets
 from functools import lru_cache
 from pathlib import Path
 
@@ -38,6 +39,10 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _safe_secret(self):
+        # The public demo resets its data on every start anyway, so when no secret is
+        # configured it signs sessions with a fresh random key (logins end on restart).
+        if self.demo_mode and self.jwt_secret == "change-me":
+            self.jwt_secret = secrets.token_urlsafe(48)
         # Tokens signed with a guessable secret can be forged, so never run like that in production.
         if self.production and (self.jwt_secret == "change-me" or len(self.jwt_secret) < 32):
             raise ValueError("Set JWT_SECRET to a random string of at least 32 characters in production")
