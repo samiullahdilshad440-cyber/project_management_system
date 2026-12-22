@@ -102,7 +102,12 @@ async def ensure_demo_data(force: bool = False) -> None:
     if force:
         await db().meta.delete_many({"_id": "demo"})
     if await _claim_reset():
-        await reset_demo_data()
+        try:
+            await reset_demo_data()
+        except BaseException:
+            # Let the next request try again instead of leaving half-filled data marked fresh.
+            await db().meta.delete_many({"_id": "demo"})
+            raise
 
 
 async def reset_demo_data() -> None:
@@ -120,6 +125,14 @@ async def reset_demo_data() -> None:
 
     now = datetime.now(timezone.utc)
     pw = hash_password(DEMO_PASSWORD)
+    # The demo teachers must exist whatever seed file the server was given.
+    for email, name in ((DEMO_TEACHER, "Dr. Ayesha Malik"), (CO_SUPERVISOR, "Dr. Imran Qureshi")):
+        await d.users.update_one(
+            {"email": email},
+            {"$set": {"role": "teacher", "department": "Computer Science"},
+             "$setOnInsert": {"email": email, "name": name, "created_at": now - timedelta(days=60)}},
+            upsert=True,
+        )
     await d.users.update_one({"email": DEMO_TEACHER}, {"$set": {"password_hash": pw}})
     teacher = await d.users.find_one({"email": DEMO_TEACHER})
     co = await d.users.find_one({"email": CO_SUPERVISOR})
